@@ -6,11 +6,13 @@ use App\Enums\ContentSource;
 use App\Enums\ProductStatus;
 use App\Enums\ProductVisibility;
 use App\Models\Product;
+use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\ProductImport\CatalogueSpreadsheet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ProductCatalogueExcelTest extends TestCase
@@ -127,6 +129,102 @@ class ProductCatalogueExcelTest extends TestCase
         $this->assertSame(ProductStatus::Draft, $created->status);
         $this->assertTrue($created->is_new);
         $this->assertSame('12.50', $created->price);
+    }
+
+    public function test_excel_round_trips_product_and_variant_pictures(): void
+    {
+        Storage::fake('public');
+        $admin = User::factory()->admin()->create();
+        $productJpeg = $this->jpeg();
+        $variantJpeg = $this->jpeg()."\xFF\xFE\x00\x04B\x00";
+        Storage::disk('public')->put('products/cream.jpg', $productJpeg);
+        Storage::disk('public')->put('products/ivory.jpg', $variantJpeg);
+
+        $product = $this->createProduct([
+            'name' => 'Pictured Cream',
+            'slug' => 'pictured-cream',
+            'sku' => 'SKU-PICTURED',
+            'barcode' => '6284444444444',
+            'price' => 15,
+            'status' => ProductStatus::Active,
+        ]);
+        ProductImage::query()->create([
+            'product_id' => $product->id,
+            'path' => 'products/cream.jpg',
+            'alt' => 'Pictured Cream',
+            'sort_order' => 0,
+            'is_primary' => true,
+        ]);
+
+        $parent = $this->createProduct([
+            'name' => 'Pictured Foundation',
+            'slug' => 'pictured-foundation',
+            'sku' => 'SKU-PICTURED-PARENT',
+            'barcode' => null,
+            'has_variants' => true,
+            'price' => null,
+            'stock_quantity' => 0,
+            'status' => ProductStatus::Active,
+        ]);
+        $variant = ProductVariant::query()->create([
+            'product_id' => $parent->id,
+            'name' => 'Ivory',
+            'sku' => 'SKU-PICTURED-IVORY',
+            'barcode' => '6285555555555',
+            'price' => 22,
+            'cost_price' => 8,
+            'stock_quantity' => 5,
+            'is_active' => true,
+            'is_default' => true,
+            'sort_order' => 0,
+        ]);
+        ProductImage::query()->create([
+            'product_id' => $parent->id,
+            'product_variant_id' => $variant->id,
+            'path' => 'products/ivory.jpg',
+            'alt' => 'Ivory',
+            'sort_order' => 0,
+            'is_primary' => true,
+        ]);
+
+        $export = $this->actingAs($admin)->get(route('admin.products.export'));
+        $export->assertOk();
+        $binary = $export->streamedContent();
+        $this->assertStringContainsString('xl/media/image1.jpg', $binary);
+
+        $parsed = app(CatalogueSpreadsheet::class)->productsFromXlsx($binary);
+        $cream = collect($parsed['products'])->firstWhere('name', 'Pictured Cream');
+        $foundation = collect($parsed['products'])->firstWhere('name', 'Pictured Foundation');
+        $this->assertSame(hash('sha256', $productJpeg), hash('sha256', $cream['spreadsheet_images'][0]['bytes']));
+        $this->assertSame(hash('sha256', $variantJpeg), hash('sha256', $foundation['variants'][0]['spreadsheet_images'][0]['bytes']));
+
+        ProductImage::query()->delete();
+        Storage::disk('public')->delete(['products/cream.jpg', 'products/ivory.jpg']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.products.import'), [
+                'file' => UploadedFile::fake()->createWithContent('products.xlsx', $binary),
+            ])
+            ->assertRedirect(route('admin.products.index'))
+            ->assertSessionHas('success');
+
+        $restoredProduct = ProductImage::query()
+            ->where('product_id', $product->id)
+            ->whereNull('product_variant_id')
+            ->firstOrFail();
+        $restoredVariant = ProductImage::query()
+            ->where('product_variant_id', $variant->id)
+            ->firstOrFail();
+        $this->assertSame($productJpeg, Storage::disk('public')->get($restoredProduct->path));
+        $this->assertSame($variantJpeg, Storage::disk('public')->get($restoredVariant->path));
+        $this->assertSame($restoredVariant->path, $variant->fresh()->image_path);
+    }
+
+    protected function jpeg(): string
+    {
+        $bytes = base64_decode('/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k=', true);
+
+        return $bytes === false ? '' : $bytes;
     }
 
     /**

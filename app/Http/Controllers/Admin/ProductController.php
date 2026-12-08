@@ -59,7 +59,7 @@ class ProductController extends Controller
     public function importExcel(Request $request): RedirectResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'max:8192'],
+            'file' => ['required', 'file', 'max:40960'],
         ]);
 
         /** @var UploadedFile $file */

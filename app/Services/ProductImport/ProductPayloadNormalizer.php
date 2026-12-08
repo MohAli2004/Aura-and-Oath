@@ -207,6 +207,7 @@ class ProductPayloadNormalizer
             'variant_type' => $variantType,
             'image_filenames' => $this->filenames($product['image_filenames'] ?? $product['images'] ?? []),
             'staged_images' => $this->stagedPaths($product['staged_images'] ?? []),
+            'spreadsheet_images' => $this->spreadsheetImages($product['spreadsheet_images'] ?? []),
             'sources' => $sources,
             'variants' => $normalizedVariants,
         ];
@@ -281,6 +282,7 @@ class ProductPayloadNormalizer
             'is_active' => $active,
             'image_filenames' => $this->filenames($variant['image_filenames'] ?? $variant['images'] ?? []),
             'staged_images' => $this->stagedPaths($variant['staged_images'] ?? []),
+            'spreadsheet_images' => $this->spreadsheetImages($variant['spreadsheet_images'] ?? []),
             'sku' => $this->plain($variant['sku'] ?? $variant['variant_sku'] ?? null, 100),
         ];
     }
@@ -674,6 +676,39 @@ class ProductPayloadNormalizer
     /**
      * @return list<string>
      */
+    /**
+     * @return list<array{bytes: string, extension: string}>
+     */
+    protected function spreadsheetImages(mixed $value): array
+    {
+        if (! is_array($value)) {
+            return [];
+        }
+
+        $images = [];
+        foreach ($value as $item) {
+            if (! is_array($item) || ! is_string($item['bytes'] ?? null) || $item['bytes'] === '') {
+                continue;
+            }
+            if (strlen($item['bytes']) > 12 * 1024 * 1024 || count($images) >= 8) {
+                continue;
+            }
+            $extension = strtolower((string) ($item['extension'] ?? 'jpg'));
+            if ($extension === 'jpeg') {
+                $extension = 'jpg';
+            }
+            if (! in_array($extension, ['jpg', 'png', 'gif', 'webp'], true)) {
+                $extension = 'jpg';
+            }
+            $images[] = [
+                'bytes' => $item['bytes'],
+                'extension' => $extension,
+            ];
+        }
+
+        return $images;
+    }
+
     protected function stagedPaths(mixed $value): array
     {
         if (! is_array($value)) {

@@ -129,8 +129,13 @@
     />
 @endif
 
-<div class="max-w-7xl mx-auto px-4 sm:px-6 pb-16 text-center">
-    <a href="{{ route('shop') }}" class="btn btn-secondary">{{ __('storefront.show_more') }}</a>
+<div class="max-w-7xl mx-auto px-4 sm:px-6 pb-20 pt-4 text-center">
+    <a
+        id="home-show-more"
+        href="{{ route('shop') }}"
+        class="btn btn-primary"
+        style="min-width: 16rem; padding: 0.95rem 2.75rem; letter-spacing: 0.14em; text-transform: uppercase; font-size: 0.75rem;"
+    >{{ __('storefront.show_more') }}</a>
 </div>
 
 <x-trust-facts />

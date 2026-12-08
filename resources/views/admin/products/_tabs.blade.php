@@ -35,4 +35,4 @@
         </form>
     @endif
 </div>
-<p class="mb-6 -mt-3 text-xs text-taupe">Export includes variants. Import the same file to update products by barcode and add rows whose barcodes are not in the catalogue.</p>
+<p class="mb-6 -mt-3 text-xs text-taupe">Export includes variants and their pictures. Import the same file to update products by barcode and add rows whose barcodes are not in the catalogue. Pictures in the file are saved on the product and on each variant.</p>

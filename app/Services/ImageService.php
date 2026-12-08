@@ -84,6 +84,24 @@ class ImageService
         return is_string($path) && str_contains($path, '/tmp/');
     }
 
+    public function storeBinary(string $bytes, string $directory = 'products'): string
+    {
+        $detected = @getimagesizefromstring($bytes);
+        $mime = is_array($detected) ? ($detected['mime'] ?? null) : null;
+        $allowed = (array) config('security.uploads.allowed_mimes', []);
+
+        if (! is_string($mime) || ! isset($allowed[$mime])) {
+            throw new InvalidArgumentException('Unsupported image type.');
+        }
+
+        $filename = Str::uuid().'.'.$allowed[$mime];
+        $relative = trim($directory, '/').'/'.$filename;
+        Storage::disk('public')->put($relative, $bytes);
+        $this->maybeCreateThumbnail($relative, $directory);
+
+        return $relative;
+    }
+
     public function storeFromPath(string $absolutePath, string $directory = 'products', ?string $extension = 'svg'): string
     {
         $filename = Str::uuid().'.'.$extension;

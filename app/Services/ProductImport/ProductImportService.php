@@ -22,11 +22,15 @@ use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\AuditService;
 use App\Services\BarcodeService;
+use App\Services\ImageService;
 use App\Services\ProductReadinessService;
 use App\Services\ProductVariantService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -41,6 +45,7 @@ class ProductImportService
         protected ProductVariantService $variants,
         protected BarcodeService $barcodes,
         protected AuditService $audit,
+        protected ImageService $images,
     ) {}
 
     /**
@@ -95,7 +100,7 @@ class ProductImportService
 
                 $payload = $normalized['payload'];
                 $warnings = $normalized['warnings'];
-                $matches = $this->matcher->productsForBarcodes($payload);
+                $matches = $this->excelProducts($payload);
 
                 try {
                     if (count($matches) > 1) {
@@ -107,29 +112,45 @@ class ProductImportService
 
                     if (count($matches) === 1) {
                         $existing = array_values($matches)[0];
-                        if (! $this->duplicateWouldAddInfo($existing, $payload)) {
+                        if ($existing->trashed()) {
+                            $existing->restore();
+                        }
+                        $addsInfo = $this->duplicateWouldAddInfo($existing, $payload);
+                        $hasPictures = $this->payloadHasSpreadsheetImages($payload);
+                        if (! $addsInfo && ! $hasPictures) {
                             $skipped++;
 
                             continue;
                         }
 
-                        $this->persistExistingProduct($existing, $payload, $warnings, markAi: false);
+                        if ($addsInfo) {
+                            $this->persistExistingProduct($existing, $payload, $warnings, markAi: false);
+                        }
+                        foreach ($this->syncSpreadsheetImages($existing->fresh() ?? $existing, $payload) as $note) {
+                            $errors[] = ($payload['name'] ?? 'Product').': '.$note;
+                        }
                         $updated++;
 
                         continue;
                     }
 
-                    $this->persistNewProduct($payload, $warnings, [
+                    $product = $this->persistNewProduct($payload, $warnings, [
                         'batch_id' => null,
                         'content_source' => ContentSource::Verified,
                         'ai_unverified' => false,
                         'is_new' => true,
                         'status' => ProductStatus::Draft,
                     ]);
+                    foreach ($this->syncSpreadsheetImages($product, $payload) as $note) {
+                        $errors[] = ($payload['name'] ?? 'Product').': '.$note;
+                    }
                     $created++;
                 } catch (ValidationException $e) {
                     $skipped++;
                     $errors[] = ($payload['name'] ?? 'Product').': '.collect($e->errors())->flatten()->implode(' ');
+                } catch (QueryException) {
+                    $skipped++;
+                    $errors[] = ($payload['name'] ?? 'Product').': could not be saved because a SKU or barcode is already in use.';
                 }
             }
         });
@@ -137,14 +158,233 @@ class ProductImportService
         return compact('created', 'updated', 'skipped', 'errors');
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<int, Product>
+     */
+    protected function excelProducts(array $payload): array
+    {
+        $found = $this->matcher->productsForBarcodes($payload);
+        if ($found !== []) {
+            return $found;
+        }
+
+        $trashed = $this->trashedExcelProduct($payload);
+        if ($trashed) {
+            return [$trashed->id => $trashed];
+        }
+
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function trashedExcelProduct(array $payload): ?Product
+    {
+        $id = $payload['catalogue_product_id'] ?? null;
+        if (is_numeric($id)) {
+            $product = Product::onlyTrashed()->find((int) $id);
+            if ($product) {
+                return $product;
+            }
+        }
+
+        $sku = trim((string) ($payload['sku'] ?? ''));
+        if ($sku !== '') {
+            $product = Product::onlyTrashed()->where('sku', $sku)->first();
+            if ($product) {
+                return $product;
+            }
+        }
+
+        $codes = [];
+        if (! empty($payload['barcode'])) {
+            $codes[] = (string) $payload['barcode'];
+        }
+        foreach ($payload['variants'] ?? [] as $variant) {
+            if (is_array($variant) && ! empty($variant['barcode'])) {
+                $codes[] = (string) $variant['barcode'];
+            }
+        }
+
+        foreach (array_unique($codes) as $code) {
+            $product = Product::onlyTrashed()->where('barcode', $code)->first();
+            if ($product) {
+                return $product;
+            }
+
+            $variant = ProductVariant::withTrashed()->where('barcode', $code)->first();
+            $owner = $variant?->product()->withTrashed()->first();
+            if ($owner?->trashed()) {
+                return $owner;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function payloadHasSpreadsheetImages(array $payload): bool
+    {
+        if (($payload['spreadsheet_images'] ?? []) !== []) {
+            return true;
+        }
+
+        foreach ($payload['variants'] ?? [] as $variant) {
+            if (is_array($variant) && ($variant['spreadsheet_images'] ?? []) !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<string>
+     */
+    protected function syncSpreadsheetImages(Product $product, array $payload): array
+    {
+        $notes = $this->replaceGallery($product, null, $payload['spreadsheet_images'] ?? []);
+        $product->load('variants');
+
+        foreach ($payload['variants'] ?? [] as $variantPayload) {
+            if (! is_array($variantPayload)) {
+                continue;
+            }
+            $images = $variantPayload['spreadsheet_images'] ?? [];
+            if ($images === []) {
+                continue;
+            }
+
+            $variant = $product->variants->first(function (ProductVariant $item) use ($variantPayload) {
+                if (! empty($variantPayload['barcode']) && (string) $item->barcode === (string) $variantPayload['barcode']) {
+                    return true;
+                }
+
+                return mb_strtolower(trim((string) $item->name)) === mb_strtolower(trim((string) ($variantPayload['option_name'] ?? '')));
+            });
+
+            if (! $variant) {
+                $notes[] = 'A variant picture could not be attached because that variant was not found.';
+
+                continue;
+            }
+
+            $notes = array_merge($notes, $this->replaceGallery($product, $variant, $images));
+        }
+
+        $this->readiness->remember($product->refresh()->load(['images', 'variants.images', 'variants.attributeValues']));
+
+        return $notes;
+    }
+
+    /**
+     * @param  list<array{bytes?: string, extension?: string}>  $incoming
+     * @return list<string>
+     */
+    protected function replaceGallery(Product $product, ?ProductVariant $variant, array $incoming): array
+    {
+        $pictures = array_values(array_filter($incoming, fn ($image) => is_array($image) && is_string($image['bytes'] ?? null) && $image['bytes'] !== ''));
+        if ($pictures === []) {
+            return [];
+        }
+
+        $existing = ProductImage::query()
+            ->where('product_id', $product->id)
+            ->when(
+                $variant,
+                fn ($query) => $query->where('product_variant_id', $variant->id),
+                fn ($query) => $query->whereNull('product_variant_id'),
+            )
+            ->orderBy('sort_order')
+            ->get();
+
+        $pool = [];
+        foreach ($existing as $image) {
+            $bytes = Storage::disk('public')->get($image->path);
+            $hash = is_string($bytes) && $bytes !== '' ? hash('sha256', $bytes) : '';
+            $pool[$hash][] = $image;
+        }
+
+        $notes = [];
+        $ordered = [];
+        foreach ($pictures as $picture) {
+            $hash = hash('sha256', $picture['bytes']);
+            if (! empty($pool[$hash])) {
+                $ordered[] = ['image' => array_shift($pool[$hash])];
+
+                continue;
+            }
+
+            try {
+                $ordered[] = ['path' => $this->images->storeBinary($picture['bytes'])];
+            } catch (InvalidArgumentException) {
+                $notes[] = 'A picture was skipped because it is not a JPEG, PNG, WEBP, or GIF.';
+            }
+        }
+
+        if ($ordered === []) {
+            return $notes;
+        }
+
+        foreach ($pool as $leftovers) {
+            foreach ($leftovers as $image) {
+                $stillUsed = ProductImage::query()
+                    ->where('path', $image->path)
+                    ->where('id', '!=', $image->id)
+                    ->exists();
+                if (! $stillUsed) {
+                    $this->images->delete($image->path);
+                }
+                $image->delete();
+            }
+        }
+
+        foreach ($ordered as $index => $item) {
+            if (isset($item['image']) && $item['image'] instanceof ProductImage) {
+                $item['image']->update([
+                    'sort_order' => $index,
+                    'is_primary' => $index === 0,
+                    'alt' => $variant?->name ?: $product->name,
+                ]);
+
+                continue;
+            }
+
+            ProductImage::query()->create([
+                'product_id' => $product->id,
+                'product_variant_id' => $variant?->id,
+                'path' => $item['path'],
+                'alt' => $variant?->name ?: $product->name,
+                'sort_order' => $index,
+                'is_primary' => $index === 0,
+            ]);
+        }
+
+        if ($variant) {
+            $first = $variant->images()->orderBy('sort_order')->value('path');
+            if (is_string($first) && $first !== '') {
+                $variant->update(['image_path' => $first]);
+            }
+        }
+
+        return $notes;
+    }
+
     public function catalogueExportXlsx(): string
     {
         $products = Product::query()
-            ->with(['brand', 'categories', 'variants'])
+            ->with(['brand', 'categories', 'images', 'variants.images'])
             ->orderBy('name')
             ->get();
 
-        return $this->spreadsheet->toXlsx($this->spreadsheet->rows($products));
+        $table = $this->spreadsheet->table($products);
+
+        return $this->spreadsheet->toXlsx($table['rows'], $table['images']);
     }
 
     public function ingest(UploadedFile $file, User $user, bool $force = false): ImportBatch

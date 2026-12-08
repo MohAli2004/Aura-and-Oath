@@ -325,15 +325,15 @@ class BulkProductImportController extends Controller
         $filter = $this->requestedFilter($request);
         $search = $this->requestedSearch($request);
         $products = $this->imports->editorQuery($filter, $search)
-            ->with(['brand', 'categories', 'variants'])
+            ->with(['brand', 'categories', 'images', 'variants.images'])
             ->orderByDesc('id')
             ->lazy(100);
 
-        $rows = $this->spreadsheet->rows($products);
+        $table = $this->spreadsheet->table($products);
         $filename = 'aura-oath-products-'.$filter.'-'.now()->format('Ymd-His');
 
         if ($format === 'xlsx') {
-            $binary = $this->spreadsheet->toXlsx($rows);
+            $binary = $this->spreadsheet->toXlsx($table['rows'], $table['images']);
 
             return response()->streamDownload(function () use ($binary) {
                 echo $binary;
@@ -342,7 +342,7 @@ class BulkProductImportController extends Controller
             ]);
         }
 
-        $csv = $this->spreadsheet->toCsv($rows);
+        $csv = $this->spreadsheet->toCsv($table['rows']);
 
         return response()->streamDownload(function () use ($csv) {
             echo $csv;

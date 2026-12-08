@@ -147,12 +147,12 @@ class BarcodeService
             return false;
         }
 
-        $productExists = Product::query()
+        $productExists = Product::withTrashed()
             ->where('sku', $sku)
             ->when($ignoreProductId, fn ($q) => $q->where('id', '!=', $ignoreProductId))
             ->exists();
 
-        $variantExists = ProductVariant::query()
+        $variantExists = ProductVariant::withTrashed()
             ->where('sku', $sku)
             ->when($ignoreVariantId, fn ($q) => $q->where('id', '!=', $ignoreVariantId))
             ->exists();
