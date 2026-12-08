@@ -66,6 +66,10 @@ class ProductSearchService
             $query->bestseller();
         }
 
+        if (! empty($filters['new'])) {
+            $query->newArrivals();
+        }
+
         if (! empty($filters['gender'])) {
             $query->gender($filters['gender']);
         }

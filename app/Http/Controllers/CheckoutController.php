@@ -32,6 +32,10 @@ class CheckoutController extends Controller
 
     public function create(Request $request): View|RedirectResponse|Response
     {
+        if ($redirect = $this->confirmEmailFirst()) {
+            return $redirect;
+        }
+
         $cart = $this->cartService->checkoutCart();
         $cart->load(['items.product.images', 'items.variant.images', 'items.offer.products']);
 
@@ -108,6 +112,18 @@ class CheckoutController extends Controller
             ->header('Pragma', 'no-cache');
     }
 
+    protected function confirmEmailFirst(): ?RedirectResponse
+    {
+        $user = Auth::user();
+        if ($user && ! $user->emailIsConfirmed()) {
+            return redirect()
+                ->route('cart.index')
+                ->with('error', __('storefront.email_confirm_before_checkout'));
+        }
+
+        return null;
+    }
+
     public function applyCoupon(Request $request): RedirectResponse
     {
         $data = $request->validate(['coupon_code' => ['required', 'string', 'max:50']]);
@@ -138,6 +154,10 @@ class CheckoutController extends Controller
 
     public function store(CheckoutRequest $request): RedirectResponse
     {
+        if ($redirect = $this->confirmEmailFirst()) {
+            return $redirect;
+        }
+
         $this->storeCheckoutDraft($request);
 
         $token = $request->input('idempotency_token') ?: $request->session()->get('checkout_idempotency');

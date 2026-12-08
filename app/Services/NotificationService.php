@@ -9,7 +9,9 @@ use App\Models\Product;
 use App\Models\ReturnRequest;
 use App\Models\User;
 use App\Notifications\ContactMessageNotification;
+use App\Notifications\EmailSecurityAlertNotification;
 use App\Notifications\LowStockNotification;
+use App\Notifications\RepeatedEmailAttemptNotification;
 use App\Notifications\NewUserRegisteredNotification;
 use App\Notifications\OrderCancelledByCustomerNotification;
 use App\Notifications\OrderDeliveryConfirmationNotification;
@@ -105,6 +107,27 @@ class NotificationService
                 new OrderReturnRequestedNotification($order, $returnRequest)
             );
         }, 'order.return_requested', ['order_id' => $order->id]);
+    }
+
+    public function alertEmailOwner(User $user, int $attempts): void
+    {
+        if ($user->trashed()) {
+            return;
+        }
+
+        $this->safe(function () use ($user, $attempts) {
+            $user->notify(new EmailSecurityAlertNotification($attempts));
+        }, 'email.reuse.owner', ['user_id' => $user->id]);
+    }
+
+    public function alertAdminsEmailReuse(string $email, int $attempts, ?User $customer = null): void
+    {
+        $this->safe(function () use ($email, $attempts, $customer) {
+            Notification::send(
+                $this->activeAdmins(),
+                new RepeatedEmailAttemptNotification($email, $attempts, $customer)
+            );
+        }, 'email.reuse.admin', ['attempts' => $attempts]);
     }
 
     public function notifyAdminsNewUser(User $user, string $method = 'email'): void

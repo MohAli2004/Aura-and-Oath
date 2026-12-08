@@ -16,6 +16,7 @@ use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Notifications\ConfirmEmailNotification;
 use App\Notifications\NewUserRegisteredNotification;
 use App\Notifications\OrderCancelledByCustomerNotification;
 use App\Notifications\OrderPaymentStatusChangedNotification;
@@ -111,12 +112,27 @@ class AuraCommerceTest extends TestCase
             ->assertOk()
             ->assertSee('grid-cols-2 items-stretch gap-5 md:grid-cols-4', false)
             ->assertSee(__('storefront.show_more'))
+            ->assertSee(route('shop', ['featured' => 1]), false)
+            ->assertSee(route('shop', ['new' => 1]), false)
+            ->assertSee(route('shop', ['gender' => 'women']), false)
+            ->assertSee(route('shop', ['gender' => 'men']), false)
+            ->assertSee(route('shop', ['gender' => 'unisex']), false)
+            ->assertSee(route('shop', ['bestseller' => 1]), false)
+            ->assertDontSee('id="home-show-more"', false)
             ->assertDontSee('data-rail-next', false)
             ->assertDontSee('data-product-rail', false);
         $this->assertSame(
-            1,
+            6,
             substr_count($home->getContent(), __('storefront.show_more'))
         );
+        $this->get(route('shop', ['new' => 1]))
+            ->assertOk()
+            ->assertSee('Home Rail One')
+            ->assertDontSee('Shop Serum');
+        $this->get(route('shop', ['featured' => 1]))
+            ->assertOk()
+            ->assertSee('Home Rail One')
+            ->assertDontSee('Shop Serum');
         $this->get('/shop')
             ->assertOk()
             ->assertSee('Shop Serum')
@@ -268,7 +284,10 @@ class AuraCommerceTest extends TestCase
         $this->assertAuthenticated();
         Notification::assertSentTo($admin, NewUserRegisteredNotification::class);
 
-        $this->assertSame(UserRole::Customer, User::query()->where('email', 'testuser@example.com')->sole()->role);
+        $registered = User::query()->where('email', 'testuser@example.com')->sole();
+        $this->assertSame(UserRole::Customer, $registered->role);
+        $this->assertFalse($registered->emailIsConfirmed());
+        Notification::assertSentTo($registered, ConfirmEmailNotification::class);
 
         $this->post('/logout')->assertRedirect('/');
         $this->assertGuest();

@@ -509,6 +509,19 @@
             </div>
         </div>
     @endif
+    @auth
+        @if(! auth()->user()->emailIsConfirmed())
+            <div class="max-w-7xl mx-auto w-full px-4 pt-4">
+                <div class="alert alert-error">
+                    <p>{{ __('storefront.email_confirm_banner') }}</p>
+                    <form method="POST" action="{{ route('email.confirm.resend') }}" class="mt-3">
+                        @csrf
+                        <button type="submit" class="underline underline-offset-2">{{ __('storefront.email_resend') }}</button>
+                    </form>
+                </div>
+            </div>
+        @endif
+    @endauth
 
     <main class="flex-1 w-full min-w-0">
         @yield('content')

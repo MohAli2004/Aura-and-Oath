@@ -2,6 +2,7 @@
     'title',
     'products',
     'empty' => null,
+    'moreUrl' => null,
 ])
 
 @php
@@ -18,6 +19,16 @@
             @foreach($products as $product)
                 <x-product-card :product="$product" />
             @endforeach
+        </div>
+    @endif
+
+    @if($moreUrl)
+        <div class="mt-10 text-center">
+            <a
+                href="{{ $moreUrl }}"
+                class="btn btn-primary"
+                style="min-width: 16rem; padding: 0.95rem 2.75rem; letter-spacing: 0.14em; text-transform: uppercase; font-size: 0.75rem;"
+            >{{ __('storefront.show_more') }}</a>
         </div>
     @endif
 </section>

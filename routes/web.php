@@ -11,6 +11,7 @@ use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OfferController;
+use App\Http\Controllers\Auth\EmailConfirmationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\ProductController;
@@ -99,6 +100,10 @@ Route::get('/pages/{slug}', [PageController::class, 'show'])->name('pages.show')
 
 Route::post('/newsletter', [NewsletterController::class, 'store'])->middleware('throttle:newsletter')->name('newsletter.store');
 
+Route::get('/email/confirm/{user}', [EmailConfirmationController::class, 'confirm'])
+    ->middleware('signed')
+    ->name('email.confirm');
+
 Route::match(['get', 'post'], '/payments/whish/callback/success', [WhishPaymentController::class, 'callbackSuccess'])
     ->middleware('throttle:payment-callback')
     ->name('payments.whish.callback.success');
@@ -107,6 +112,10 @@ Route::match(['get', 'post'], '/payments/whish/callback/failure', [WhishPaymentC
     ->name('payments.whish.callback.failure');
 
 Route::middleware('auth')->group(function () {
+    Route::post('/email/confirm/resend', [EmailConfirmationController::class, 'resend'])
+        ->middleware('throttle:6,1')
+        ->name('email.confirm.resend');
+
     Route::get('/payments/whish/return/success/{order}', [WhishPaymentController::class, 'returnSuccess'])
         ->name('payments.whish.return.success');
     Route::get('/payments/whish/return/failure/{order}', [WhishPaymentController::class, 'returnFailure'])

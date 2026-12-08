@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\CartService;
+use App\Services\EmailReuseGuard;
+use App\Services\NotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -11,6 +14,11 @@ use Illuminate\View\View;
 
 class LoginController extends Controller
 {
+    public function __construct(
+        protected EmailReuseGuard $emails,
+        protected NotificationService $notifications,
+    ) {}
+
     public function create(): View
     {
         return view('auth.login');
@@ -23,9 +31,21 @@ class LoginController extends Controller
             'password' => ['required', 'string'],
         ]);
 
+        $email = $this->emails->normalize($credentials['email']);
+
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {
-            return back()->withErrors(['email' => 'These credentials do not match our records.'])->onlyInput('email');
+            $attempt = $this->emails->record($email);
+            $this->alertReuse($email, $attempt['count']);
+            $message = match (true) {
+                $attempt['locked'] => __('storefront.email_temporarily_locked'),
+                $attempt['warn'] => __('storefront.email_many_attempts'),
+                default => __('storefront.email_credentials_mismatch'),
+            };
+
+            return back()->withErrors(['email' => $message])->onlyInput('email');
         }
+
+        $this->emails->clear($email);
 
         $user = Auth::user();
         if (! $user->is_active) {
@@ -46,6 +66,18 @@ class LoginController extends Controller
         }
 
         return redirect()->intended(route('home'));
+    }
+
+    protected function alertReuse(string $email, int $attempts): void
+    {
+        $existing = User::withTrashed()->whereRaw('LOWER(email) = ?', [$email])->first();
+        if ($existing && $attempts >= EmailReuseGuard::ALERT_AFTER && $this->emails->claim($email, 'owner_alerted')) {
+            $this->notifications->alertEmailOwner($existing, $attempts);
+        }
+
+        if ($attempts >= EmailReuseGuard::ALERT_AFTER && $this->emails->claim($email, 'admin_alerted')) {
+            $this->notifications->alertAdminsEmailReuse($email, $attempts, $existing);
+        }
     }
 
     public function destroy(Request $request): RedirectResponse

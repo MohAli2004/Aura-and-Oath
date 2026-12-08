@@ -40,6 +40,7 @@
         :title="__('storefront.featured')"
         :products="$featured"
         :empty="__('storefront.no_featured_products')"
+        :more-url="route('shop', ['featured' => 1])"
     />
 @endif
 
@@ -47,6 +48,7 @@
     <x-product-rail
         :title="__('storefront.new_arrivals')"
         :products="$newArrivals"
+        :more-url="route('shop', ['new' => 1])"
     />
 @endif
 
@@ -82,6 +84,7 @@
         :title="__('storefront.women')"
         :products="$womenProducts"
         :empty="__('storefront.no_women_products')"
+        :more-url="route('shop', ['gender' => 'women'])"
     />
 @endif
 
@@ -91,6 +94,7 @@
             :title="__('storefront.men')"
             :products="$menProducts"
             :empty="__('storefront.no_men_products')"
+            :more-url="route('shop', ['gender' => 'men'])"
         />
     </div>
 @endif
@@ -100,6 +104,7 @@
         :title="__('storefront.unisex')"
         :products="$unisexProducts"
         :empty="__('storefront.no_unisex_products')"
+        :more-url="route('shop', ['gender' => 'unisex'])"
     />
 @endif
 
@@ -126,17 +131,9 @@
     <x-product-rail
         :title="__('storefront.bestsellers')"
         :products="$bestsellers"
+        :more-url="route('shop', ['bestseller' => 1])"
     />
 @endif
-
-<div class="max-w-7xl mx-auto px-4 sm:px-6 pb-20 pt-4 text-center">
-    <a
-        id="home-show-more"
-        href="{{ route('shop') }}"
-        class="btn btn-primary"
-        style="min-width: 16rem; padding: 0.95rem 2.75rem; letter-spacing: 0.14em; text-transform: uppercase; font-size: 0.75rem;"
-    >{{ __('storefront.show_more') }}</a>
-</div>
 
 <x-trust-facts />
 @endsection

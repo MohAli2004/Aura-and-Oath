@@ -1,4 +1,9 @@
 <form method="GET" class="space-y-4">
+    @foreach(['featured', 'bestseller', 'new'] as $kept)
+        @if(! empty($filters[$kept]))
+            <input type="hidden" name="{{ $kept }}" value="{{ $filters[$kept] }}">
+        @endif
+    @endforeach
     <div>
         <label class="label" for="shop-q">{{ __('storefront.search') }}</label>
         <input id="shop-q" class="input" type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="{{ __('storefront.search_placeholder') }}">
@@ -18,6 +23,8 @@
                             'max' => $filters['max'] ?? null,
                             'sort' => $filters['sort'] ?? null,
                             'featured' => $filters['featured'] ?? null,
+                            'bestseller' => $filters['bestseller'] ?? null,
+                            'new' => $filters['new'] ?? null,
                         ], fn ($value) => $value !== null && $value !== '')) }}"
                         class="flex flex-col items-center gap-1 border p-2 text-center transition {{ ($filters['category'] ?? '') === $category->slug ? 'border-gold bg-ivory' : 'border-beige bg-ivory/40 hover:border-gold' }}"
                     >

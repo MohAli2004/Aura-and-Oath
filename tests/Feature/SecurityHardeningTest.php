@@ -5,9 +5,12 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Models\PushSubscription;
 use App\Models\User;
+use App\Notifications\ConfirmEmailNotification;
+use App\Notifications\EmailSecurityAlertNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class SecurityHardeningTest extends TestCase
@@ -72,6 +75,107 @@ class SecurityHardeningTest extends TestCase
             session()->get('status'),
             $forKnown->getSession()->get('status')
         );
+    }
+
+    public function test_reusing_an_existing_email_alerts_the_owner_and_does_not_create_another_account(): void
+    {
+        Notification::fake();
+
+        $owner = User::factory()->customer()->create(['email' => 'owner@example.com']);
+
+        $this->post('/register', [
+            'name' => 'Someone Else',
+            'email' => 'owner@example.com',
+            'password' => 'Str0ngPassphrase1',
+            'password_confirmation' => 'Str0ngPassphrase1',
+        ])->assertSessionHasErrors('email');
+
+        $this->assertGuest();
+        $this->assertSame(1, User::withTrashed()->whereRaw('LOWER(email) = ?', ['owner@example.com'])->count());
+        Notification::assertSentTo($owner, EmailSecurityAlertNotification::class);
+    }
+
+    public function test_many_attempts_on_one_email_lock_further_signups(): void
+    {
+        Notification::fake();
+        User::factory()->customer()->create(['email' => 'locked@example.com']);
+
+        $payload = [
+            'name' => 'Someone Else',
+            'email' => 'locked@example.com',
+            'password' => 'Str0ngPassphrase1',
+            'password_confirmation' => 'Str0ngPassphrase1',
+        ];
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->post('/register', $payload)->assertSessionHasErrors('email');
+        }
+
+        $this->travel(61)->seconds();
+
+        $locked = null;
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $locked = $this->post('/register', $payload);
+        }
+
+        $locked->assertSessionHasErrors([
+            'email' => __('storefront.email_temporarily_locked'),
+        ]);
+    }
+
+    public function test_confirmation_link_proves_the_email_belongs_to_the_visitor(): void
+    {
+        Notification::fake();
+
+        $this->post('/register', [
+            'name' => 'New Customer',
+            'email' => 'new-owner@example.com',
+            'password' => 'Str0ngPassphrase1',
+            'password_confirmation' => 'Str0ngPassphrase1',
+        ])->assertRedirect('/');
+
+        $user = User::query()->where('email', 'new-owner@example.com')->firstOrFail();
+        $this->assertFalse($user->emailIsConfirmed());
+        Notification::assertSentTo($user, ConfirmEmailNotification::class);
+
+        $url = URL::temporarySignedRoute('email.confirm', now()->addHour(), [
+            'user' => $user->id,
+            'hash' => sha1($user->email),
+        ]);
+
+        $this->get($url)->assertRedirect('/');
+        $this->assertTrue($user->fresh()->emailIsConfirmed());
+
+        $this->get(route('email.confirm', ['user' => $user->id, 'hash' => sha1($user->email)]))
+            ->assertForbidden();
+    }
+
+    public function test_unconfirmed_customer_cannot_checkout(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $this->actingAs($user)
+            ->get(route('checkout.create'))
+            ->assertRedirect(route('cart.index'))
+            ->assertSessionHas('error', __('storefront.email_confirm_before_checkout'));
+    }
+
+    public function test_repeated_failed_logins_alert_the_account_owner(): void
+    {
+        Notification::fake();
+        $owner = User::factory()->customer()->create(['email' => 'target@example.com']);
+
+        foreach (range(1, 3) as $attempt) {
+            $this->post('/login', [
+                'email' => 'target@example.com',
+                'password' => 'wrong-password',
+            ])->assertRedirect();
+        }
+
+        Notification::assertSentTo($owner, EmailSecurityAlertNotification::class);
+        Notification::assertSentTo($owner, EmailSecurityAlertNotification::class, function (EmailSecurityAlertNotification $notification) {
+            return $notification->attempts === 3;
+        });
     }
 
     public function test_registration_rejects_weak_passwords(): void

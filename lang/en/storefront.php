@@ -500,4 +500,22 @@ return [
     'js_could_not_update_wishlist' => 'Could not update wishlist.',
 
     'links_page_title' => 'Links — Aura & Oath',
+
+    'email_credentials_mismatch' => 'These credentials do not match our records.',
+    'email_reuse_alert' => 'This email is already used. We sent a security alert to that inbox so the real owner can confirm it. Sign in if it is yours.',
+    'email_many_attempts' => 'This email has been tried several times. We sent a security alert to that inbox. Wait a moment, then try again, or reset the password.',
+    'email_temporarily_locked' => 'Too many attempts for this email. For security, try again in 30 minutes and check that inbox for a security message.',
+    'email_confirm_sent' => 'Account created. We sent a confirmation link to your email. Open it to prove this address is yours.',
+    'email_confirm_banner' => 'Confirm your email before checkout. Open the link we sent to prove this address is yours.',
+    'email_resend' => 'Send the confirmation link again',
+    'email_confirm_resent' => 'We sent a new confirmation link.',
+    'email_confirm_wait' => 'A confirmation link was just sent. Check your inbox before asking for another.',
+    'email_confirmed' => 'Email confirmed. This address is yours.',
+    'email_confirm_before_checkout' => 'Confirm your email before checkout. Open the link we sent, or send it again from the notice at the top of the page.',
+    'email_confirm_subject' => 'Confirm your email',
+    'email_confirm_mail' => 'Open the link to prove this email address is yours. It expires in 60 minutes. If you did not create an account, you can ignore this message.',
+    'email_confirm_action' => 'Confirm email',
+    'email_security_subject' => 'Security alert for your email',
+    'email_security_greeting' => 'Hello :name,',
+    'email_security_mail' => 'Someone tried to use your email :count times. If this was you, sign in or open the confirmation link. If it was not you, ignore this message. Your password was not changed.',
 ];

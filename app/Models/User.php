@@ -57,6 +57,11 @@ class User extends Authenticatable
         return $this->role === UserRole::Customer;
     }
 
+    public function emailIsConfirmed(): bool
+    {
+        return $this->email_verified_at !== null;
+    }
+
     public function addresses(): HasMany
     {
         return $this->hasMany(CustomerAddress::class);
