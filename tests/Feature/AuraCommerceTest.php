@@ -107,13 +107,16 @@ class AuraCommerceTest extends TestCase
         ]);
         \Illuminate\Support\Facades\Cache::forget('storefront.home');
 
-        $this->get('/')
+        $home = $this->get('/')
             ->assertOk()
-            ->assertSee('data-product-rail', false)
-            ->assertSee('grid-cols-2 md:grid-cols-4', false)
+            ->assertSee('grid-cols-2 items-stretch gap-5 md:grid-cols-4', false)
             ->assertSee(__('storefront.show_more'))
-            ->assertSee('data-rail-next', false)
-            ->assertSee('data-rail-show-more', false);
+            ->assertDontSee('data-rail-next', false)
+            ->assertDontSee('data-product-rail', false);
+        $this->assertSame(
+            1,
+            substr_count($home->getContent(), __('storefront.show_more'))
+        );
         $this->get('/shop')
             ->assertOk()
             ->assertSee('Shop Serum')
