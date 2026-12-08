@@ -66,7 +66,7 @@ class ProductRecommendationService
         }
 
         $candidates = Product::query()
-            ->with(['images', 'brand', 'categories', 'activeVariants'])
+            ->with(['images', 'brand', 'categories', 'activeVariants.images'])
             ->active()
             ->published()
             ->whereIn('id', $candidateIds)
@@ -513,7 +513,7 @@ class ProductRecommendationService
         }
 
         return Product::query()
-            ->with(['images', 'brand', 'activeVariants'])
+            ->with(['images', 'brand', 'activeVariants.images'])
             ->active()
             ->published()
             ->whereNotIn('id', $excludeIds)

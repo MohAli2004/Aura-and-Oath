@@ -13,7 +13,7 @@ class ProductSearchService
     public function search(array $filters = [], int $perPage = 12): LengthAwarePaginator
     {
         $query = Product::query()
-            ->with(['brand', 'images', 'activeVariants'])
+            ->with(['brand', 'images', 'activeVariants.images'])
             ->active()
             ->published();
 
@@ -88,7 +88,7 @@ class ProductSearchService
 
     public function adminSearch(array $filters = [], int $perPage = 20, bool $onlyTrashed = false, ?string $list = null): LengthAwarePaginator
     {
-        $query = Product::query()->with(['categories', 'brand', 'images', 'activeVariants']);
+        $query = Product::query()->with(['categories', 'brand', 'images', 'activeVariants.images']);
 
         if ($onlyTrashed) {
             $query->onlyTrashed();

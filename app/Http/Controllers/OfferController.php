@@ -23,7 +23,7 @@ class OfferController extends Controller
             ->active()
             ->where('slug', $slug)
             ->with(['products' => function ($query) {
-                $query->with(['images', 'brand', 'activeVariants'])
+                $query->with(['images', 'brand', 'activeVariants.images'])
                     ->active()
                     ->published();
             }])

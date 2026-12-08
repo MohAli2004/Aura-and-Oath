@@ -10,8 +10,6 @@ window.auraHttp = auraFetch;
 window.auraFlash = flashToast;
 window.auraNotifyNotificationsChanged = notifyNotificationsChanged;
 
-let auraImageSwapToken = 0;
-
 // Changing src on the same <img> keeps the previous photo painted until the
 // next file has fully loaded. Replacing the element drops that frame at once
 // so the next photo can appear while it is still loading.
@@ -29,7 +27,7 @@ window.auraSwapImage = function (img, src, options = {}) {
     const next = document.createElement('img');
     next.alt = img.getAttribute('alt') || '';
     next.className = options.className || img.className;
-    next.decoding = 'auto';
+    next.decoding = 'async';
 
     img.getAttributeNames().forEach((name) => {
         if (name.startsWith('data-')) {
@@ -44,31 +42,22 @@ window.auraSwapImage = function (img, src, options = {}) {
         }
     }
 
-    const token = String(++auraImageSwapToken);
-    if (parent) {
-        parent.setAttribute('data-image-swap', token);
-        parent.classList.add('is-image-loading');
-    }
-
-    const settle = () => {
-        if (! parent || parent.getAttribute('data-image-swap') !== token) {
-            return;
-        }
-
-        parent.classList.remove('is-image-loading');
-        parent.removeAttribute('data-image-swap');
-        if (options.holdHeight) {
-            parent.style.minHeight = '';
-        }
-    };
-
-    next.addEventListener('load', settle, { once: true });
-    next.addEventListener('error', settle, { once: true });
-    img.replaceWith(next);
+    // Start the request, then drop the current element before it can keep
+    // its decoded bitmap on screen until the next file is complete.
     next.src = nextSrc;
+    img.style.visibility = 'hidden';
+    img.removeAttribute('src');
+    img.replaceWith(next);
 
-    if (next.complete) {
-        settle();
+    if (options.holdHeight && parent) {
+        const release = () => {
+            parent.style.minHeight = '';
+        };
+        next.addEventListener('load', release, { once: true });
+        next.addEventListener('error', release, { once: true });
+        if (next.complete) {
+            release();
+        }
     }
 
     return next;
@@ -128,7 +117,6 @@ Alpine.data('productCard', (config = {}) => ({
     wishing: false,
     wished: Boolean(config.wished),
     quantity: 1,
-    slideDirection: 1,
     touchStartX: null,
     get hasCarousel() {
         return this.variants.length > 1;
@@ -182,7 +170,7 @@ Alpine.data('productCard', (config = {}) => ({
 
         this.quantity = value;
     },
-    goToVariant(index, direction = 1) {
+    goToVariant(index) {
         if (! this.hasCarousel) {
             return;
         }
@@ -193,26 +181,13 @@ Alpine.data('productCard', (config = {}) => ({
             return;
         }
 
-        this.slideDirection = direction;
         this.variantIndex = nextIndex;
-        this.swapCardImage();
-    },
-    swapCardImage() {
-        const img = this.$root.querySelector('[data-card-image]');
-        if (! img || typeof window.auraSwapImage !== 'function') {
-            return;
-        }
-
-        const directionClass = this.slideDirection === 1 ? 'is-next' : 'is-prev';
-        window.auraSwapImage(img, this.activeImage, {
-            className: `product-card-slide w-full h-full object-cover ${directionClass}`,
-        });
     },
     nextVariant() {
-        this.goToVariant(this.variantIndex + 1, 1);
+        this.goToVariant(this.variantIndex + 1);
     },
     prevVariant() {
-        this.goToVariant(this.variantIndex - 1, -1);
+        this.goToVariant(this.variantIndex - 1);
     },
     onTouchStart(event) {
         if (! this.hasCarousel) {

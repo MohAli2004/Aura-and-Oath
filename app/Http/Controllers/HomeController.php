@@ -16,7 +16,7 @@ class HomeController extends Controller
     {
         $data = Cache::remember('storefront.home', 300, function () {
             $base = fn () => Product::query()
-                ->with(['images', 'brand', 'activeVariants'])
+                ->with(['images', 'brand', 'activeVariants.images'])
                 ->active()
                 ->published()
                 ->newestVisible();

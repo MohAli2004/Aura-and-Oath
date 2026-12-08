@@ -17,7 +17,7 @@ class WishlistController extends Controller
     public function index(): View
     {
         $wishlist = $this->wishlist();
-        $wishlist->load(['items.product.images', 'items.product.brand', 'items.product.activeVariants', 'items.variant']);
+        $wishlist->load(['items.product.images', 'items.product.brand', 'items.product.activeVariants.images', 'items.variant']);
 
         return view('storefront.wishlist', compact('wishlist'));
     }

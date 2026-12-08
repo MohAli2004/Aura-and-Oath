@@ -73,13 +73,25 @@
         @touchend.passive="onTouchEnd($event)"
     >
         <a href="{{ route('products.show', $product->slug) }}" class="relative block overflow-hidden bg-beige/40 aspect-[4/5]">
-            <img
-                data-card-image
-                src="{{ $cardImage }}"
-                alt="{{ $product->localized('name') }}"
-                class="product-card-slide w-full h-full object-cover"
-                decoding="auto"
-            >
+            @forelse($variantsPayload as $index => $variant)
+                <img
+                    src="{{ $variant['image'] }}"
+                    alt="{{ $product->localized('name') }}"
+                    class="absolute inset-0 h-full w-full object-cover"
+                    style="visibility: {{ (int) $index === (int) $variantIndex ? 'visible' : 'hidden' }}"
+                    :style="{ visibility: variantIndex === {{ (int) $index }} ? 'visible' : 'hidden' }"
+                    :aria-hidden="variantIndex === {{ (int) $index }} ? 'false' : 'true'"
+                    decoding="async"
+                    @if((int) $index === (int) $variantIndex) fetchpriority="high" @else fetchpriority="low" @endif
+                >
+            @empty
+                <img
+                    src="{{ $cardImage }}"
+                    alt="{{ $product->localized('name') }}"
+                    class="absolute inset-0 h-full w-full object-cover"
+                    decoding="async"
+                >
+            @endforelse
             @if($inBundle || $product->hasActiveOffer())
                 <span class="absolute top-3 start-3 z-[1] bg-blush text-[#FFFCFA] text-[10px] uppercase tracking-[0.14em] px-2 py-1">{{ __('storefront.hot_offer_badge') }}</span>
             @endif

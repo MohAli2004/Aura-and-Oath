@@ -135,7 +135,7 @@ class OfferService
         return Offer::query()
             ->active()
             ->with(['products' => function ($query) {
-                $query->with(['images', 'brand', 'activeVariants'])
+                $query->with(['images', 'brand', 'activeVariants.images'])
                     ->active()
                     ->published();
             }])
@@ -172,7 +172,7 @@ class OfferService
         return $product->offers()
             ->active()
             ->with(['products' => function ($query) {
-                $query->with(['images', 'brand', 'activeVariants'])
+                $query->with(['images', 'brand', 'activeVariants.images'])
                     ->active()
                     ->published();
             }])
@@ -198,7 +198,7 @@ class OfferService
                     ->orWhere('description', 'like', $like);
             })
             ->with(['products' => function ($products) {
-                $products->with(['images', 'brand', 'activeVariants'])
+                $products->with(['images', 'brand', 'activeVariants.images'])
                     ->active()
                     ->published();
             }])
