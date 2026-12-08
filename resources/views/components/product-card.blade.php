@@ -43,6 +43,8 @@
             }
         }
     }
+
+    $cardImage = ($variantsPayload[$variantIndex] ?? [])['image'] ?? $imgUrl;
 @endphp
 <article
     class="product-card group"
@@ -72,13 +74,11 @@
     >
         <a href="{{ route('products.show', $product->slug) }}" class="relative block overflow-hidden bg-beige/40 aspect-[4/5]">
             <img
-                :key="slideKey"
-                :src="activeImage"
+                data-card-image
+                src="{{ $cardImage }}"
                 alt="{{ $product->localized('name') }}"
                 class="product-card-slide w-full h-full object-cover"
-                :class="slideDirection === 1 ? 'is-next' : 'is-prev'"
-                loading="lazy"
-                decoding="async"
+                decoding="auto"
             >
             @if($inBundle || $product->hasActiveOffer())
                 <span class="absolute top-3 start-3 z-[1] bg-blush text-[#FFFCFA] text-[10px] uppercase tracking-[0.14em] px-2 py-1">{{ __('storefront.hot_offer_badge') }}</span>

@@ -406,6 +406,30 @@
         isolation: isolate;
     }
 
+    .is-image-loading {
+        position: relative;
+    }
+
+    .is-image-loading::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background-image: linear-gradient(
+            100deg,
+            transparent 0%,
+            color-mix(in srgb, var(--color-white) 78%, transparent) 45%,
+            transparent 80%
+        );
+        background-size: 220% 100%;
+        animation: aura-image-loading 1.15s ease-in-out infinite;
+    }
+
+    @keyframes aura-image-loading {
+        from { background-position: 100% 0; }
+        to { background-position: -100% 0; }
+    }
+
     .product-card-slide {
         display: block;
     }
@@ -473,6 +497,11 @@
         .product-card-slide.is-next,
         .product-card-slide.is-prev {
             animation: none;
+        }
+
+        .is-image-loading::before {
+            animation: none;
+            background: color-mix(in srgb, var(--color-beige) 28%, transparent);
         }
     }
 

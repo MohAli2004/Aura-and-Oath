@@ -98,6 +98,7 @@
         $initialGallery = $productGalleryPayload;
     }
     $initialGalleryId = (string) (is_array($initialGallery->first()) ? $initialGallery->first()['id'] : 'fallback');
+    $initialHeroImage = (string) (is_array($initialGallery->first()) ? ($initialGallery->first()['image'] ?? $defaultImage) : $defaultImage);
     $currencySymbol = config('aura.currency_symbol', '$');
 @endphp
 
@@ -213,13 +214,20 @@
             const item = this.gallery.find((entry) => entry.id === String(id));
             if (! item) return;
             this.galleryId = String(item.id);
+            this.swapHero();
             this.$nextTick(() => this.scrollPreviewIntoView());
         },
         selectVariant(id) {
             this.variantId = String(id);
             this.stageError = '';
             this.galleryId = String(this.gallery[0]?.id || '');
+            this.swapHero();
             this.$nextTick(() => this.scrollPreviewIntoView());
+        },
+        swapHero() {
+            const img = this.$root.querySelector('[data-hero-image]');
+            if (! img || typeof window.auraSwapImage !== 'function') return;
+            window.auraSwapImage(img, this.activeImage, { holdHeight: true });
         },
         scrollPreviewIntoView() {
             const preview = this.$refs.variantPreview;
@@ -413,10 +421,11 @@
         <div class="w-full min-w-0 space-y-3">
             <div class="flex min-h-[280px] w-full items-center justify-center bg-beige/40 sm:min-h-[360px]">
                 <img
-                    :src="activeImage"
+                    data-hero-image
+                    src="{{ $initialHeroImage }}"
                     alt="{{ $product->localized('name') }}"
                     class="mx-auto block h-auto max-h-[75vh] w-auto max-w-full object-contain"
-                    decoding="async"
+                    decoding="auto"
                 >
             </div>
 

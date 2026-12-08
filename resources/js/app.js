@@ -10,6 +10,70 @@ window.auraHttp = auraFetch;
 window.auraFlash = flashToast;
 window.auraNotifyNotificationsChanged = notifyNotificationsChanged;
 
+let auraImageSwapToken = 0;
+
+// Changing src on the same <img> keeps the previous photo painted until the
+// next file has fully loaded. Replacing the element drops that frame at once
+// so the next photo can appear while it is still loading.
+window.auraSwapImage = function (img, src, options = {}) {
+    if (!(img instanceof HTMLImageElement)) {
+        return null;
+    }
+
+    const nextSrc = String(src || '');
+    if (nextSrc === '' || img.getAttribute('src') === nextSrc) {
+        return img;
+    }
+
+    const parent = img.parentElement;
+    const next = document.createElement('img');
+    next.alt = img.getAttribute('alt') || '';
+    next.className = options.className || img.className;
+    next.decoding = 'auto';
+
+    img.getAttributeNames().forEach((name) => {
+        if (name.startsWith('data-')) {
+            next.setAttribute(name, img.getAttribute(name) ?? '');
+        }
+    });
+
+    if (options.holdHeight && parent) {
+        const height = img.getBoundingClientRect().height;
+        if (height > 8) {
+            parent.style.minHeight = `${Math.ceil(height)}px`;
+        }
+    }
+
+    const token = String(++auraImageSwapToken);
+    if (parent) {
+        parent.setAttribute('data-image-swap', token);
+        parent.classList.add('is-image-loading');
+    }
+
+    const settle = () => {
+        if (! parent || parent.getAttribute('data-image-swap') !== token) {
+            return;
+        }
+
+        parent.classList.remove('is-image-loading');
+        parent.removeAttribute('data-image-swap');
+        if (options.holdHeight) {
+            parent.style.minHeight = '';
+        }
+    };
+
+    next.addEventListener('load', settle, { once: true });
+    next.addEventListener('error', settle, { once: true });
+    img.replaceWith(next);
+    next.src = nextSrc;
+
+    if (next.complete) {
+        settle();
+    }
+
+    return next;
+};
+
 window.auraOverlay = {
     ids: new Set(),
     set(id, locked) {
@@ -64,7 +128,6 @@ Alpine.data('productCard', (config = {}) => ({
     wishing: false,
     wished: Boolean(config.wished),
     quantity: 1,
-    slideKey: 0,
     slideDirection: 1,
     touchStartX: null,
     get hasCarousel() {
@@ -125,9 +188,25 @@ Alpine.data('productCard', (config = {}) => ({
         }
 
         const total = this.variants.length;
+        const nextIndex = ((index % total) + total) % total;
+        if (nextIndex === this.variantIndex) {
+            return;
+        }
+
         this.slideDirection = direction;
-        this.variantIndex = ((index % total) + total) % total;
-        this.slideKey += 1;
+        this.variantIndex = nextIndex;
+        this.swapCardImage();
+    },
+    swapCardImage() {
+        const img = this.$root.querySelector('[data-card-image]');
+        if (! img || typeof window.auraSwapImage !== 'function') {
+            return;
+        }
+
+        const directionClass = this.slideDirection === 1 ? 'is-next' : 'is-prev';
+        window.auraSwapImage(img, this.activeImage, {
+            className: `product-card-slide w-full h-full object-cover ${directionClass}`,
+        });
     },
     nextVariant() {
         this.goToVariant(this.variantIndex + 1, 1);

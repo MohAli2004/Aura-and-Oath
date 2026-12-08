@@ -38,6 +38,10 @@
             const item = this.gallery.find((entry) => entry.id === String(id));
             if (! item) return;
             this.galleryId = String(item.id);
+            const img = this.$root.querySelector('[data-hero-image]');
+            if (img && typeof window.auraSwapImage === 'function') {
+                window.auraSwapImage(img, this.activeImage, { holdHeight: true });
+            }
             this.$nextTick(() => this.scrollPreviewIntoView());
         },
         scrollPreviewIntoView() {
@@ -52,11 +56,11 @@
         <div class="w-full min-w-0 space-y-3">
             <div class="flex min-h-[280px] w-full items-center justify-center bg-beige/40 sm:min-h-[360px]">
                 <img
+                    data-hero-image
                     src="{{ $defaultImage }}"
-                    :src="activeImage"
                     alt="{{ $offer->localized('title') }}"
                     class="mx-auto block h-auto max-h-[75vh] w-auto max-w-full object-contain"
-                    decoding="async"
+                    decoding="auto"
                 >
             </div>
 
